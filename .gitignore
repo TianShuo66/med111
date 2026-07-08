@@ -1,0 +1,22 @@
+# MRS/MounRiver 编译产物
+**/obj/
+**/*.o
+**/*.d
+**/*.elf
+**/*.hex
+**/*.bin
+**/*.lst
+**/*.map
+**/*.a
+
+# IDE 工程临时文件
+**/.settings/
+**/.mrs/
+**/*.wvproj.bak
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Node / Web
+node_modules/

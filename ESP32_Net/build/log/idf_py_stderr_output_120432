@@ -1,0 +1,34 @@
+Command: cmake -G Ninja -DPYTHON_DEPS_CHECKED=1 -DPYTHON=C:\Espressif\tools\python\v5.5.4\venv\Scripts\python.exe -DESP_PLATFORM=1 -DCCACHE_ENABLE=0 D:\陈怡豪\med111\ESP32_Net
+Traceback (most recent call last):
+  File "C:\esp\v5.5.4\esp-idf\tools\kconfig_new\prepare_kconfig_files.py", line 102, in <module>
+    main()
+    ~~~~^^
+  File "C:\esp\v5.5.4\esp-idf\tools\kconfig_new\prepare_kconfig_files.py", line 94, in main
+    env.update(json.load(args.env_file))
+               ~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\Users\chen\scoop\apps\python313\current\Lib\json\__init__.py", line 298, in load
+    return loads(fp.read(),
+                 ~~~~~~~^^
+UnicodeDecodeError: 'gbk' codec can't decode byte 0x80 in position 6732: illegal multibyte sequence
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Espressif\tools\python\v5.5.4\venv\Lib\site-packages\kconfgen\__main__.py", line 18, in <module>
+    main()
+    ~~~~^^
+  File "C:\Espressif\tools\python\v5.5.4\venv\Lib\site-packages\kconfgen\core.py", line 643, in main
+    env = json.load(args.env_file)
+  File "C:\Users\chen\scoop\apps\python313\current\Lib\json\__init__.py", line 298, in load
+    return loads(fp.read(),
+                 ~~~~~~~^^
+UnicodeDecodeError: 'gbk' codec can't decode byte 0x80 in position 6732: illegal multibyte sequence
+CMake Error at C:/esp/v5.5.4/esp-idf/tools/cmake/kconfig.cmake:230 (message):
+  Failed to run kconfgen
+  (C:/Espressif/tools/python/v5.5.4/venv/Scripts/python.exe;-m;kconfgen;--list-separator=semicolon;--kconfig;C:/esp/v5.5.4/esp-idf/Kconfig;--sdkconfig-rename;C:/esp/v5.5.4/esp-idf/sdkconfig.rename;--config;D:/陈怡豪/med111/ESP32_Net/sdkconfig;--defaults;D:/陈怡豪/med111/ESP32_Net/sdkconfig.defaults;--env;IDF_MINIMAL_BUILD=n;--env-file;D:/陈怡豪/med111/ESP32_Net/build/config.env).
+  Error 1
+Call Stack (most recent call first):
+  C:/esp/v5.5.4/esp-idf/tools/cmake/build.cmake:706 (__kconfig_generate_config)
+  C:/esp/v5.5.4/esp-idf/tools/cmake/project.cmake:752 (idf_build_process)
+  CMakeLists.txt:3 (project)
+
+

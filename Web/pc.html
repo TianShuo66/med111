@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>医疗物资实时监控大屏</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a1628;color:#e0e8f0;font-family:'Microsoft YaHei',sans-serif;min-height:100vh;padding:16px}
+#topbar{display:flex;align-items:center;justify-content:space-between;background:#0d1f3c;border:1px solid #1e3a5f;border-radius:8px;padding:10px 20px;margin-bottom:16px}
+#topbar h1{font-size:20px;color:#4fc3f7;letter-spacing:2px}
+#status{display:flex;align-items:center;gap:8px;font-size:14px}
+#dot{font-size:18px;color:#f44336}
+#dot.on{color:#4caf50}
+#lastupdate{color:#90a4ae;font-size:13px}
+.env-cards{display:flex;gap:16px;margin-bottom:16px}
+.env-card{flex:1;background:#0d1f3c;border:1px solid #1e3a5f;border-radius:8px;padding:14px 20px;text-align:center}
+.env-card .label{font-size:13px;color:#78909c;margin-bottom:6px}
+.env-card .value{font-size:32px;font-weight:bold;color:#4fc3f7}
+.env-card .unit{font-size:14px;color:#90a4ae}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.ch-card{background:#0d1f3c;border:1px solid #1e3a5f;border-radius:8px;padding:14px;transition:border-color .3s,background .3s}
+.ch-card.warn{background:#2a1500;border-color:#ff9800}
+.ch-card .ch-title{font-size:13px;color:#78909c;margin-bottom:4px}
+.ch-card .ch-name{font-size:15px;color:#b0bec5;font-weight:bold;margin-bottom:10px}
+.ch-card .weight{font-size:36px;font-weight:bold;color:#4fc3f7;line-height:1}
+.ch-card .weight-unit{font-size:13px;color:#90a4ae}
+.ch-card .count{margin-top:8px;font-size:14px;color:#cfd8dc}
+.ch-card.warn .weight{color:#ffb74d}
+.ch-card.warn .count{color:#ffcc80}
+.ch-card .tare-btn{margin-top:10px;width:100%;background:#1a3a5c;color:#90caf9;border:1px solid #1e3a5f;border-radius:4px;padding:5px 0;font-size:12px;cursor:pointer}
+.ch-card .tare-btn:hover{background:#1565c0;color:#fff}
+#cmdbar{background:#0d1f3c;border:1px solid #1e3a5f;border-radius:8px;padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#cmdbar span{color:#78909c;font-size:14px;margin-right:8px}
+#calbar{background:#0d1f3c;border:1px solid #2e5f2e;border-radius:8px;padding:14px 20px;margin-top:12px}
+#calbar h3{font-size:14px;color:#81c784;margin-bottom:10px}
+.cal-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cal-row label{font-size:13px;color:#90a4ae}
+select,input[type=number]{background:#0a1e38;color:#e0e8f0;border:1px solid #1e3a5f;border-radius:4px;padding:6px 10px;font-size:13px}
+.cal-btn{background:#2e7d32;color:#fff;border:none;border-radius:6px;padding:8px 18px;font-size:13px;cursor:pointer}
+.cal-btn:hover{background:#388e3c}
+#msgbox{margin-top:8px;font-size:13px;color:#ffb74d;min-height:18px}
+button{background:#1565c0;color:#fff;border:none;border-radius:6px;padding:8px 22px;font-size:14px;cursor:pointer;transition:background .2s}
+button:hover{background:#1976d2}
+button:active{background:#0d47a1}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>医疗物资实时监控大屏</h1>
+  <div id="status">
+    <span id="dot">●</span>
+    <span id="conntext">未连接</span>
+    <span id="lastupdate">最后更新：--</span>
+  </div>
+</div>
+
+<div class="env-cards">
+  <div class="env-card">
+    <div class="label">环境温度</div>
+    <div class="value"><span id="temp">--</span><span class="unit"> °C</span></div>
+  </div>
+  <div class="env-card">
+    <div class="label">环境湿度</div>
+    <div class="value"><span id="humi">--</span><span class="unit"> %RH</span></div>
+  </div>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div id="cmdbar">
+  <span>全局：</span>
+  <button onclick="sendCmd('tare')">全部去皮</button>
+  <button onclick="sendCmd('tare_clear')" style="background:#37474f">清除去皮</button>
+  <button onclick="sendCmd('query')" style="background:#1a3a5c">立即刷新</button>
+</div>
+
+<div id="calbar">
+  <h3>🔧 校准工具</h3>
+  <div class="cal-row">
+    <label>选择通道：</label>
+    <select id="cal_ch">
+      <option value="0">A - 纱布</option>
+      <option value="1">B - 棉签</option>
+      <option value="2">C - 绷带</option>
+      <option value="3">D - 注射器</option>
+      <option value="4">E - 口罩</option>
+      <option value="5">F - 手套</option>
+      <option value="6">G - 导尿管</option>
+      <option value="7">H - 留置针</option>
+    </select>
+    <label>已知重量 (g)：</label>
+    <input type="number" id="cal_weight" value="100" min="1" max="50000" style="width:90px">
+    <button class="cal-btn" onclick="sendCalibrate()">开始校准</button>
+    <label style="margin-left:16px">单路去皮：</label>
+    <select id="tare_ch">
+      <option value="0">A</option><option value="1">B</option>
+      <option value="2">C</option><option value="3">D</option>
+      <option value="4">E</option><option value="5">F</option>
+      <option value="6">G</option><option value="7">H</option>
+    </select>
+    <button onclick="sendCmd('tare_ch', parseInt(document.getElementById('tare_ch').value))">去皮</button>
+  </div>
+  <div id="msgbox"></div>
+</div>
+
+<script>
+const NAMES = ['纱布','棉签','绷带','注射器','口罩','手套','导尿管','留置针'];
+const BROKER = 'wss://s3b8bf11.ala.cn-shenzhen.emqxsl.cn:8084/mqtt';
+const SUB = 'med/cabinet/data';
+const PUB = 'med/cabinet/cmd';
+let client = null;
+
+// 初始化通道卡片
+const grid = document.getElementById('grid');
+NAMES.forEach((name, i) => {
+  grid.innerHTML += `<div class="ch-card" id="card${i}">
+    <div class="ch-title">通道 ${String.fromCharCode(65+i)}</div>
+    <div class="ch-name">${name}</div>
+    <div><span class="weight" id="w${i}">--</span><span class="weight-unit"> g</span></div>
+    <div class="count" id="n${i}">数量：-- 件</div>
+    <button class="tare-btn" onclick="sendCmd('tare_ch',${i})">单路去皮</button>
+  </div>`;
+});
+
+// 更新界面数据
+function updateUI(d) {
+  if (d.T !== undefined) document.getElementById('temp').textContent = (d.T / 10).toFixed(1);
+  if (d.H !== undefined) document.getElementById('humi').textContent = (d.H / 10).toFixed(1);
+  if (Array.isArray(d.w)) d.w.forEach((val, i) => {
+    const el = document.getElementById('w' + i);
+    if (el) el.textContent = val;
+  });
+  if (Array.isArray(d.n)) d.n.forEach((val, i) => {
+    const el = document.getElementById('n' + i);
+    const card = document.getElementById('card' + i);
+    if (el) el.textContent = '数量：' + val + ' 件';
+    if (card) card.className = 'ch-card' + (val < 5 ? ' warn' : '');
+  });
+  document.getElementById('lastupdate').textContent =
+    '最后更新：' + new Date().toLocaleTimeString('zh-CN');
+}
+
+// 发送命令
+function sendCmd(cmd, ch) {
+  if (!client || !client.connected) { alert('未连接，无法发送命令'); return; }
+  const payload = ch !== undefined ? {cmd, ch} : {cmd};
+  client.publish(PUB, JSON.stringify(payload));
+  showMsg('已发送：' + JSON.stringify(payload));
+}
+
+function sendCalibrate() {
+  const ch = parseInt(document.getElementById('cal_ch').value);
+  const weight = parseFloat(document.getElementById('cal_weight').value);
+  if (!weight || weight <= 0) { showMsg('请输入有效重量'); return; }
+  sendCmd('calibrate', ch);
+  // 发两条：先去皮，再传入已知重量
+  setTimeout(() => {
+    if (!client || !client.connected) return;
+    const payload = {cmd:'calibrate_weight', ch, weight};
+    client.publish(PUB, JSON.stringify(payload));
+    showMsg('校准命令已发送：通道' + String.fromCharCode(65+ch) + ' ' + weight + 'g');
+  }, 500);
+}
+
+function showMsg(text) {
+  const el = document.getElementById('msgbox');
+  if (el) { el.textContent = text; setTimeout(()=>el.textContent='', 4000); }
+}
+
+// 连接 MQTT Broker
+function connect() {
+  client = mqtt.connect(BROKER, {
+    username: 'pcclient',
+    password: '12345678',
+    clientId: 'pc_' + Math.random().toString(16).slice(2, 8),
+    reconnectPeriod: 3000,
+    keepalive: 30
+  });
+  client.on('connect', () => {
+    document.getElementById('dot').className = 'on';
+    document.getElementById('conntext').textContent = '已连接';
+    client.subscribe(SUB);
+  });
+  client.on('offline', () => {
+    document.getElementById('dot').className = '';
+    document.getElementById('conntext').textContent = '连接断开';
+  });
+  client.on('error', (e) => {
+    document.getElementById('dot').className = '';
+    document.getElementById('conntext').textContent = '连接错误';
+    console.error(e);
+  });
+  client.on('message', (topic, payload) => {
+    try { updateUI(JSON.parse(payload.toString())); }
+    catch(e) { console.warn('JSON parse error', e); }
+  });
+}
+
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>医疗柜实时监控</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f2f4f7;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;padding-bottom:70px}
+header{background:#1a6fda;color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+header h1{font-size:17px;font-weight:600}
+.dot-wrap{display:flex;align-items:center;gap:6px;font-size:12px}
+.dot{width:10px;height:10px;border-radius:50%;background:#ccc;flex-shrink:0}
+.dot.online{background:#4cef7a}
+.dot.offline{background:#ff4d4d}
+.env-row{display:flex;gap:10px;margin:12px 12px 0;background:#fff;border-radius:10px;padding:12px 16px}
+.env-item{flex:1;text-align:center}
+.env-item .val{font-size:22px;font-weight:700;color:#1a6fda}
+.env-item .lbl{font-size:11px;color:#888;margin-top:2px}
+.list{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.card{background:#fff;border-radius:10px;padding:13px 14px;display:flex;align-items:center;border-left:4px solid transparent;transition:background .3s,border-color .3s}
+.card.warn{border-left-color:#e74c3c;background:#fff5f5}
+.card-left{display:flex;flex-direction:column;flex:1}
+.ch-id{font-size:11px;color:#aaa}
+.ch-name{font-size:16px;font-weight:600;color:#222;margin-top:2px}
+.card-right{text-align:right;flex-shrink:0}
+.weight{font-size:20px;font-weight:700;color:#1a6fda}
+.weight span{font-size:12px;font-weight:400}
+.count{font-size:13px;color:#555;margin-top:3px}
+.count.warn-text{color:#e74c3c;font-weight:600}
+.footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e8e8e8;display:flex;gap:10px;padding:10px 16px;z-index:10}
+.btn{flex:1;height:48px;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer}
+.btn-tare{background:#1a6fda;color:#fff}
+.btn-clear{background:#f0f4ff;color:#1a6fda;border:1px solid #c5d8f8}
+</style>
+</head>
+<body>
+<header>
+  <h1>医疗柜实时监控</h1>
+  <div class="dot-wrap">
+    <div class="dot offline" id="dot"></div>
+    <span id="status-text">未连接</span>
+  </div>
+</header>
+<div class="env-row">
+  <div class="env-item">
+    <div class="val" id="temp">--</div>
+    <div class="lbl">温度 °C</div>
+  </div>
+  <div class="env-item">
+    <div class="val" id="humi">--</div>
+    <div class="lbl">湿度 %RH</div>
+  </div>
+</div>
+<div class="list" id="list"></div>
+<div class="footer">
+  <button class="btn btn-tare" onclick="sendCmd('tare')">去皮</button>
+  <button class="btn btn-clear" onclick="sendCmd('tare_clear')">清除去皮</button>
+</div>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script>
+const NAMES=['纱布','棉签','绷带','注射器','口罩','手套','导尿管','留置针'];
+const TOPIC_DATA='med/cabinet/data';
+const TOPIC_CMD='med/cabinet/cmd';
+let client=null;
+let data={w:new Array(8).fill(0),n:new Array(8).fill(0),T:0,H:0};
+
+// 初始化卡片列表
+(function initList(){
+  const list=document.getElementById('list');
+  for(let i=0;i<8;i++){
+    list.innerHTML+=`<div class="card" id="card${i}">
+      <div class="card-left">
+        <div class="ch-id">CH${i}</div>
+        <div class="ch-name">${NAMES[i]}</div>
+      </div>
+      <div class="card-right">
+        <div class="weight" id="w${i}">0 <span>g</span></div>
+        <div class="count" id="n${i}">0 件</div>
+      </div>
+    </div>`;
+  }
+})();
+
+function render(){
+  document.getElementById('temp').textContent=(data.T/10).toFixed(1);
+  document.getElementById('humi').textContent=(data.H/10).toFixed(1);
+  for(let i=0;i<8;i++){
+    const w=Array.isArray(data.w)?data.w[i]:0;
+    const n=Array.isArray(data.n)?data.n[i]:0;
+    const wEl=document.getElementById('w'+i);
+    const nEl=document.getElementById('n'+i);
+    const card=document.getElementById('card'+i);
+    if(wEl) wEl.innerHTML=w+' <span>g</span>';
+    if(nEl){nEl.textContent=n+' 件';nEl.className='count'+(n<5?' warn-text':'');}
+    if(card) card.className='card'+(n<5?' warn':'');
+  }
+}
+
+function setStatus(online,txt){
+  document.getElementById('dot').className='dot '+(online?'online':'offline');
+  document.getElementById('status-text').textContent=txt;
+}
+
+function connect(){
+  setStatus(false,'连接中...');
+  client=mqtt.connect('wss://s3b8bf11.ala.cn-shenzhen.emqxsl.cn:8084/mqtt',{
+    clientId:'h5_'+Math.random().toString(16).slice(2,8),
+    username:'h5client',
+    password:'12345678',
+    clean:true,
+    reconnectPeriod:5000
+  });
+  client.on('connect',function(){
+    setStatus(true,'已连接');
+    client.subscribe(TOPIC_DATA);
+  });
+  client.on('reconnect',function(){setStatus(false,'重连中...');});
+  client.on('offline',function(){setStatus(false,'离线');});
+  client.on('error',function(e){setStatus(false,'错误');console.error(e);});
+  client.on('message',function(topic,payload){
+    try{
+      const d=JSON.parse(payload.toString());
+      if(d.w) data.w=d.w;
+      if(d.n) data.n=d.n;
+      if(d.T!==undefined) data.T=d.T;
+      if(d.H!==undefined) data.H=d.H;
+      render();
+    }catch(e){console.error('parse err',e);}
+  });
+}
+
+function sendCmd(cmd){
+  if(!client||!client.connected){alert('未连接，无法发送命令');return;}
+  client.publish(TOPIC_CMD,JSON.stringify({cmd:cmd}));
+}
+
+connect();
+</script>
+</body>
+</html>
