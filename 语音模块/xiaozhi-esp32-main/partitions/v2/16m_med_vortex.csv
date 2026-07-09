@@ -1,0 +1,12 @@
+# ESP-IDF Partition Table - Med-Vortex 16MB Flash
+# ESP32-S3-N32R16V 专用分区表 (纯离线, 无 assets)
+# 布局: app(4M)*2 + voice_data(6M) + model(4M)
+# mmap: voice_data(6M@0xE00000) + model(4M@0x1400000) = 10M, 不与 assets 竞争 mmap 页
+# Name,       Type, SubType,  Offset,    Size,   Flags
+nvs,          data,   nvs,    0x9000,    0x4000,
+otadata,      data,   ota,    0xd000,    0x2000,
+phy_init,     data,   phy,    0xf000,    0x1000,
+ota_0,        app,    ota_0,  0x20000,   0x3C0000,
+ota_1,        app,    ota_1,  0x3E0000,  0x3C0000,
+voice_data,   data,   fat,    0x7A0000,  6M,
+model,        data,   spiffs, 0xDA0000,  4M,

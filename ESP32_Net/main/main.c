@@ -36,6 +36,7 @@
 #define MQTT_CLIENT_ID   "esp32s3_net_001"
 
 #define TOPIC_PUB        "med/cabinet/data"
+#define TOPIC_LOG        "med/cabinet/log"
 #define TOPIC_SUB        "med/cabinet/cmd"
 
 #define CH32_UART        UART_NUM_1
@@ -196,18 +197,30 @@ static void uart_rx_task(void *arg)
             if (c == '\n' || c == '\r') {
                 if (line_len > 0) {
                     line[line_len] = '\0';
-                    /* 验证是有效 JSON */
-                    cJSON *root = cJSON_Parse(line);
-                    if (root) {
-                        cJSON_Delete(root);
+                    /* LOG: 前缀的行发到日志 topic，其余验证为 JSON 后发到数据 topic */
+                    if (strncmp(line, "LOG:", 4) == 0) {
                         if (s_mqtt_connected) {
                             int ret = esp_mqtt_client_publish(
-                                s_mqtt_client, TOPIC_PUB,
-                                line, line_len, 0, 1);  /* QoS0, retain=1 */
+                                s_mqtt_client, TOPIC_LOG,
+                                line + 4, line_len - 4, 1, 0);  /* QoS1, retain=0 */
                             if (ret >= 0)
-                                ESP_LOGI(TAG, "[PUB] %s", line);
+                                ESP_LOGI(TAG, "[LOG] %s", line + 4);
                             else
-                                ESP_LOGW(TAG, "publish 失败 ret=%d", ret);
+                                ESP_LOGW(TAG, "log publish 失败 ret=%d", ret);
+                        }
+                    } else {
+                        cJSON *root = cJSON_Parse(line);
+                        if (root) {
+                            cJSON_Delete(root);
+                            if (s_mqtt_connected) {
+                                int ret = esp_mqtt_client_publish(
+                                    s_mqtt_client, TOPIC_PUB,
+                                    line, line_len, 0, 1);  /* QoS0, retain=1 */
+                                if (ret >= 0)
+                                    ESP_LOGI(TAG, "[PUB] %s", line);
+                                else
+                                    ESP_LOGW(TAG, "publish 失败 ret=%d", ret);
+                            }
                         }
                     }
                     line_len = 0;

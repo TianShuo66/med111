@@ -2,140 +2,863 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>医疗柜实时监控</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>MED 111 移动监控</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#f2f4f7;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;padding-bottom:70px}
-header{background:#1a6fda;color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
-header h1{font-size:17px;font-weight:600}
-.dot-wrap{display:flex;align-items:center;gap:6px;font-size:12px}
-.dot{width:10px;height:10px;border-radius:50%;background:#ccc;flex-shrink:0}
-.dot.online{background:#4cef7a}
-.dot.offline{background:#ff4d4d}
-.env-row{display:flex;gap:10px;margin:12px 12px 0;background:#fff;border-radius:10px;padding:12px 16px}
-.env-item{flex:1;text-align:center}
-.env-item .val{font-size:22px;font-weight:700;color:#1a6fda}
-.env-item .lbl{font-size:11px;color:#888;margin-top:2px}
-.list{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
-.card{background:#fff;border-radius:10px;padding:13px 14px;display:flex;align-items:center;border-left:4px solid transparent;transition:background .3s,border-color .3s}
-.card.warn{border-left-color:#e74c3c;background:#fff5f5}
-.card-left{display:flex;flex-direction:column;flex:1}
-.ch-id{font-size:11px;color:#aaa}
-.ch-name{font-size:16px;font-weight:600;color:#222;margin-top:2px}
-.card-right{text-align:right;flex-shrink:0}
-.weight{font-size:20px;font-weight:700;color:#1a6fda}
-.weight span{font-size:12px;font-weight:400}
-.count{font-size:13px;color:#555;margin-top:3px}
-.count.warn-text{color:#e74c3c;font-weight:600}
-.footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e8e8e8;display:flex;gap:10px;padding:10px 16px;z-index:10}
-.btn{flex:1;height:48px;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer}
-.btn-tare{background:#1a6fda;color:#fff}
-.btn-clear{background:#f0f4ff;color:#1a6fda;border:1px solid #c5d8f8}
+:root{
+  --bg:#07131f;
+  --bg2:#0d2233;
+  --panel:rgba(11,28,44,.88);
+  --line:rgba(120,187,221,.16);
+  --text:#eaf6ff;
+  --muted:#8aa8bc;
+  --accent:#4cd9ff;
+  --accent2:#32f2c8;
+  --ok:#59e29a;
+  --warn:#ffbe5c;
+  --danger:#ff6d6d;
+}
+body{
+  min-height:100vh;
+  background:
+    radial-gradient(circle at top left, rgba(76,217,255,.12), transparent 32%),
+    radial-gradient(circle at top right, rgba(50,242,200,.09), transparent 24%),
+    linear-gradient(180deg, var(--bg), var(--bg2));
+  color:var(--text);
+  font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  padding-bottom:calc(22px + env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color:transparent;
+}
+.page{
+  width:min(100%, 760px);
+  margin:0 auto;
+  padding:calc(16px + env(safe-area-inset-top)) 14px 0;
+}
+.hero{
+  border:1px solid var(--line);
+  background:linear-gradient(145deg, rgba(16,40,59,.94), rgba(8,21,33,.95));
+  border-radius:24px;
+  padding:18px 16px;
+  box-shadow:0 20px 60px rgba(0,0,0,.24);
+}
+.eyebrow{
+  display:inline-flex;
+  align-items:center;
+  border:1px solid rgba(76,217,255,.22);
+  border-radius:999px;
+  padding:6px 10px;
+  color:var(--accent);
+  font-size:11px;
+  letter-spacing:.12em;
+}
+.hero h1{
+  margin-top:12px;
+  font-size:24px;
+  line-height:1.2;
+}
+.hero p{
+  margin-top:10px;
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.7;
+}
+.hero-bottom{
+  margin-top:16px;
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  align-items:center;
+}
+.conn{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:13px;
+}
+.dot{
+  width:10px;
+  height:10px;
+  border-radius:50%;
+  background:#60798f;
+}
+.dot.online{background:var(--ok)}
+.last{
+  color:var(--muted);
+  font-size:12px;
+}
+.summary{
+  margin-top:14px;
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0,1fr));
+  gap:10px;
+}
+.stat{
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:var(--panel);
+  padding:14px 14px 12px;
+}
+.stat .label{
+  color:var(--muted);
+  font-size:12px;
+}
+.stat .value{
+  margin-top:8px;
+  font-size:28px;
+  font-weight:700;
+  line-height:1;
+}
+.stat .meta{
+  margin-top:8px;
+  color:var(--muted);
+  font-size:11px;
+  line-height:1.5;
+}
+.notice{
+  display:none;
+  margin-top:14px;
+  border-radius:18px;
+  padding:12px 14px;
+  border:1px solid rgba(255,190,92,.25);
+  background:rgba(255,190,92,.12);
+  color:var(--warn);
+  font-size:13px;
+  line-height:1.6;
+}
+.cards{
+  margin-top:14px;
+  display:grid;
+  gap:12px;
+}
+.card{
+  border:1px solid var(--line);
+  border-radius:22px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.04), transparent 38%),
+    linear-gradient(150deg, rgba(14,35,55,.96), rgba(8,21,33,.95));
+  padding:16px;
+  box-shadow:0 12px 34px rgba(0,0,0,.16);
+}
+.card.warn{
+  border-color:rgba(255,190,92,.28);
+  background:
+    linear-gradient(180deg, rgba(255,190,92,.08), transparent 38%),
+    linear-gradient(150deg, rgba(48,32,10,.96), rgba(25,17,8,.95));
+}
+.card.empty{
+  border-color:rgba(255,109,109,.28);
+  background:
+    linear-gradient(180deg, rgba(255,109,109,.08), transparent 38%),
+    linear-gradient(150deg, rgba(52,18,20,.96), rgba(25,11,12,.95));
+}
+.card-head{
+  display:flex;
+  justify-content:space-between;
+  gap:10px;
+  align-items:flex-start;
+}
+.code{
+  color:var(--muted);
+  font-size:11px;
+  letter-spacing:.12em;
+  margin-bottom:8px;
+}
+.name{
+  font-size:19px;
+  font-weight:700;
+  line-height:1.25;
+}
+.spec{
+  border:1px solid rgba(76,217,255,.18);
+  border-radius:999px;
+  padding:6px 10px;
+  color:var(--accent);
+  font-size:11px;
+  white-space:nowrap;
+}
+.values{
+  margin-top:16px;
+  display:flex;
+  justify-content:space-between;
+  gap:10px;
+  align-items:flex-end;
+}
+.count-block .label,
+.weight-block .label{
+  color:var(--muted);
+  font-size:11px;
+  margin-bottom:8px;
+}
+.count{
+  font-size:52px;
+  line-height:.95;
+  font-weight:760;
+}
+.count span{
+  margin-left:6px;
+  color:var(--muted);
+  font-size:15px;
+  font-weight:600;
+}
+.weight{
+  font-size:24px;
+  font-weight:700;
+}
+.weight span{
+  color:var(--muted);
+  font-size:12px;
+  font-weight:500;
+}
+.rule{
+  margin-top:12px;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.7;
+}
+.card-foot{
+  margin-top:14px;
+  display:flex;
+  justify-content:space-between;
+  gap:10px;
+  align-items:center;
+  flex-wrap:wrap;
+}
+.pill{
+  border-radius:999px;
+  padding:7px 11px;
+  font-size:11px;
+  font-weight:700;
+  background:rgba(89,226,154,.10);
+  color:var(--ok);
+}
+.pill.warn{
+  background:rgba(255,190,92,.12);
+  color:var(--warn);
+}
+.pill.danger{
+  background:rgba(255,109,109,.12);
+  color:var(--danger);
+}
+.loc{
+  color:var(--muted);
+  font-size:11px;
+}
+.panel{
+  margin-top:14px;
+  border:1px solid var(--line);
+  border-radius:22px;
+  background:var(--panel);
+  padding:16px;
+}
+.panel h2{
+  font-size:18px;
+}
+.panel p{
+  margin-top:8px;
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.7;
+}
+.field{
+  margin-top:14px;
+}
+.field label{
+  display:block;
+  color:var(--muted);
+  font-size:12px;
+  margin-bottom:8px;
+}
+.field select,
+.field input{
+  width:100%;
+  min-height:44px;
+  border-radius:14px;
+  border:1px solid rgba(120,187,221,.14);
+  background:rgba(3,14,24,.78);
+  color:var(--text);
+  padding:0 12px;
+  outline:none;
+  font-size:14px;
+}
+.btn-grid{
+  margin-top:14px;
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0,1fr));
+  gap:10px;
+}
+.btn{
+  min-height:46px;
+  border:none;
+  border-radius:14px;
+  font-size:14px;
+  font-weight:700;
+  cursor:pointer;
+}
+.btn.primary{
+  background:linear-gradient(135deg, #179fd0, #40d8ff);
+  color:#04121e;
+}
+.btn.secondary{
+  border:1px solid rgba(120,187,221,.14);
+  background:rgba(255,255,255,.05);
+  color:var(--text);
+}
+.btn.accent{
+  background:linear-gradient(135deg, #1e9b75, #32f2c8);
+  color:#062117;
+}
+.message{
+  margin-top:14px;
+  min-height:42px;
+  border-radius:14px;
+  padding:12px 14px;
+  background:rgba(255,255,255,.04);
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.6;
+}
+.message.ok{
+  background:rgba(89,226,154,.10);
+  color:var(--ok);
+}
+.message.warn{
+  background:rgba(255,190,92,.12);
+  color:var(--warn);
+}
+.message.error{
+  background:rgba(255,109,109,.12);
+  color:var(--danger);
+}
+.tips{
+  margin-top:14px;
+  display:grid;
+  gap:10px;
+}
+.tip{
+  border:1px solid rgba(120,187,221,.12);
+  border-radius:14px;
+  padding:12px 14px;
+  background:rgba(255,255,255,.03);
+}
+.tip strong{
+  display:block;
+  font-size:12px;
+  margin-bottom:6px;
+}
+.tip span{
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.6;
+}
+.log-list{
+  margin-top:12px;
+  display:grid;
+  gap:8px;
+  max-height:300px;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(76,217,255,.18) transparent;
+}
+.log-entry{
+  border:1px solid rgba(120,187,221,.10);
+  border-radius:12px;
+  padding:10px 12px;
+  background:rgba(255,255,255,.025);
+  animation:logSlide .26s ease;
+}
+@keyframes logSlide{
+  from{opacity:0;transform:translateY(-5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.log-meta{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  font-weight:600;
+  margin-bottom:5px;
+}
+.log-tag{
+  border-radius:7px;
+  padding:3px 8px;
+  font-size:10px;
+  font-weight:700;
+}
+.log-tag.taken{background:rgba(255,190,92,.15);color:var(--warn)}
+.log-tag.restock{background:rgba(89,226,154,.12);color:var(--ok)}
+.log-body{
+  color:var(--muted);
+  font-size:11px;
+  line-height:1.6;
+}
+.log-arrow{color:var(--accent);font-weight:700;margin:0 2px}
+.log-empty{
+  color:var(--muted);
+  font-size:13px;
+  padding:4px 0;
+}
+@keyframes countFlash{
+  0%{color:var(--accent);transform:scale(1.1)}
+  60%{color:var(--accent)}
+  100%{color:inherit;transform:scale(1)}
+}
+.count-flash{animation:countFlash .55s ease}
 </style>
 </head>
 <body>
-<header>
-  <h1>医疗柜实时监控</h1>
-  <div class="dot-wrap">
-    <div class="dot offline" id="dot"></div>
-    <span id="status-text">未连接</span>
-  </div>
-</header>
-<div class="env-row">
-  <div class="env-item">
-    <div class="val" id="temp">--</div>
-    <div class="lbl">温度 °C</div>
-  </div>
-  <div class="env-item">
-    <div class="val" id="humi">--</div>
-    <div class="lbl">湿度 %RH</div>
-  </div>
+<div class="page">
+  <section class="hero">
+    <div class="eyebrow">MED 111 MOBILE VIEW</div>
+    <h1>智能耗材柜移动端</h1>
+    <p>实时监测 8 路耗材，自动记录领用与补货，支持现场去皮校准。</p>
+    <div class="hero-bottom">
+      <div class="conn"><span class="dot" id="dot"></span><span id="status-text">未连接</span></div>
+      <div class="last" id="lastupdate">最后更新 --</div>
+    </div>
+  </section>
+
+  <section class="summary">
+    <div class="stat">
+      <div class="label">总库存件数</div>
+      <div class="value" id="stat-total">0</div>
+      <div class="meta">8 路实时累计</div>
+    </div>
+    <div class="stat">
+      <div class="label">正常通道</div>
+      <div class="value" id="stat-ok">0</div>
+      <div class="meta">件数大于等于 3</div>
+    </div>
+    <div class="stat">
+      <div class="label">预警通道</div>
+      <div class="value" id="stat-warn">0</div>
+      <div class="meta">件数小于 3</div>
+    </div>
+    <div class="stat">
+      <div class="label">缺货通道</div>
+      <div class="value" id="stat-empty">0</div>
+      <div class="meta">件数为 0</div>
+    </div>
+    <div class="stat">
+      <div class="label">环境温度</div>
+      <div class="value" id="temp">--</div>
+      <div class="meta">单位 °C</div>
+    </div>
+    <div class="stat">
+      <div class="label">环境湿度</div>
+      <div class="value" id="humi">--</div>
+      <div class="meta">单位 %RH</div>
+    </div>
+    <div class="stat" style="grid-column:span 2">
+      <div class="label">今日操作</div>
+      <div class="value"><span id="stat-taken" style="color:var(--warn)">0</span> 领用 &nbsp;/&nbsp; <span id="stat-restock" style="color:var(--ok)">0</span> 补货</div>
+      <div class="meta">本日累计次数</div>
+    </div>
+  </section>
+
+  <div class="notice" id="notice"></div>
+  <section class="cards" id="list"></section>
+
+  <section class="panel">
+    <h2>快捷操作</h2>
+    <p>单路去皮和校准共用同一个通道选择器，便于在移动端快速演示整套流程。</p>
+    <div class="field">
+      <label for="ch_sel">操作通道</label>
+      <select id="ch_sel"></select>
+    </div>
+    <div class="field">
+      <label for="cal_weight">校准砝码重量</label>
+      <input type="number" id="cal_weight" min="1" max="50000" value="500">
+    </div>
+    <div class="btn-grid">
+      <button class="btn primary" onclick="sendCommand('tare')">全部去皮</button>
+      <button class="btn secondary" onclick="sendCommand('tare_clear')">清除去皮</button>
+      <button class="btn secondary" onclick="sendCommand('query')">立即刷新</button>
+      <button class="btn accent" onclick="sendSingleTare()">单路去皮</button>
+    </div>
+    <button class="btn accent" style="width:100%;margin-top:10px" id="cal_btn" onclick="sendCalibrate()">发送校准</button>
+    <div class="message" id="message">移动端控制已就绪。</div>
+  </section>
+
+  <section class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h2>操作日志</h2>
+      <button class="btn secondary" style="min-height:36px;padding:0 12px;font-size:12px;" onclick="downloadLog()">下载 CSV</button>
+    </div>
+    <p>记录件数变化，领用为黄、补货为绿，最多保留 200 条。</p>
+    <div class="log-list" id="loglist">
+      <div class="log-empty">暂无日志</div>
+    </div>
+  </section>
 </div>
-<div class="list" id="list"></div>
-<div class="footer">
-  <button class="btn btn-tare" onclick="sendCmd('tare')">去皮</button>
-  <button class="btn btn-clear" onclick="sendCmd('tare_clear')">清除去皮</button>
-</div>
-<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
 <script>
-const NAMES=['纱布','棉签','绷带','注射器','口罩','手套','导尿管','留置针'];
-const TOPIC_DATA='med/cabinet/data';
-const TOPIC_CMD='med/cabinet/cmd';
-let client=null;
-let data={w:new Array(8).fill(0),n:new Array(8).fill(0),T:0,H:0};
+window.__mqttScriptFailed = false;
+function markMqttScriptFailed(){
+  window.__mqttScriptFailed = true;
+}
+</script>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js" onerror="markMqttScriptFailed()"></script>
+<script>
+const LOW_STOCK_THRESHOLD = 3;
+const ITEMS = [
+  {code:'A', name:'酒精',             badge:'实时库存', row:1, col:1, fallbackWeight:0,   showcaseNormal:false},
+  {code:'B', name:'开塞露(甘油)',     badge:'实时库存', row:1, col:2, fallbackWeight:0,   showcaseNormal:false},
+  {code:'C', name:'皮肤抑菌粉',       badge:'实时库存', row:1, col:3, fallbackWeight:0,   showcaseNormal:false},
+  {code:'D', name:'碘伏',             badge:'实时库存', row:1, col:4, fallbackWeight:0,   showcaseNormal:false},
+  {code:'E', name:'3%过氧化氢消毒液', badge:'实时库存', row:2, col:1, fallbackWeight:0,   showcaseNormal:false},
+  {code:'F', name:'一次性手套',       badge:'实时库存', row:2, col:2, fallbackWeight:160, showcaseNormal:true},
+  {code:'G', name:'棉签',             badge:'实时库存', row:2, col:3, fallbackWeight:120, showcaseNormal:true},
+  {code:'H', name:'生理盐水',         badge:'实时库存', row:2, col:4, fallbackWeight:0,   showcaseNormal:false}
+];
+const TOPIC_DATA = 'med/cabinet/data';
+const TOPIC_CMD = 'med/cabinet/cmd';
+const BROKER = 'wss://s3b8bf11.ala.cn-shenzhen.emqxsl.cn:8084/mqtt';
 
-// 初始化卡片列表
-(function initList(){
-  const list=document.getElementById('list');
-  for(let i=0;i<8;i++){
-    list.innerHTML+=`<div class="card" id="card${i}">
-      <div class="card-left">
-        <div class="ch-id">CH${i}</div>
-        <div class="ch-name">${NAMES[i]}</div>
-      </div>
-      <div class="card-right">
-        <div class="weight" id="w${i}">0 <span>g</span></div>
-        <div class="count" id="n${i}">0 件</div>
-      </div>
-    </div>`;
-  }
-})();
+let client = null;
+let state = {w:new Array(8).fill(0), n:new Array(8).fill(0), T:0, H:0};
+let logRecords = [];
+let prevCounts = null;
+let todayTaken = 0;
+let todayRestock = 0;
+let todayDate = new Date().toDateString();
+let activitySet = new Set();
 
-function render(){
-  document.getElementById('temp').textContent=(data.T/10).toFixed(1);
-  document.getElementById('humi').textContent=(data.H/10).toFixed(1);
-  for(let i=0;i<8;i++){
-    const w=Array.isArray(data.w)?data.w[i]:0;
-    const n=Array.isArray(data.n)?data.n[i]:0;
-    const wEl=document.getElementById('w'+i);
-    const nEl=document.getElementById('n'+i);
-    const card=document.getElementById('card'+i);
-    if(wEl) wEl.innerHTML=w+' <span>g</span>';
-    if(nEl){nEl.textContent=n+' 件';nEl.className='count'+(n<5?' warn-text':'');}
-    if(card) card.className='card'+(n<5?' warn':'');
-  }
+function getCount(index){
+  const raw = Array.isArray(state.n) ? Number(state.n[index]) : 0;
+  return Number.isFinite(raw) ? Math.max(0, raw) : 0;
 }
 
-function setStatus(online,txt){
-  document.getElementById('dot').className='dot '+(online?'online':'offline');
-  document.getElementById('status-text').textContent=txt;
+function getWeight(index){
+  const fallback = ITEMS[index].fallbackWeight || 0;
+  const raw = Array.isArray(state.w) ? Number(state.w[index]) : fallback;
+  if(!Number.isFinite(raw)) return fallback;
+  return Math.max(0, raw);
+}
+
+function getLevel(item, count){
+  if(count === 0) return 'empty';
+  if(item.showcaseNormal && count > 0) return 'ok';
+  if(count < LOW_STOCK_THRESHOLD) return 'warn';
+  return 'ok';
+}
+
+function getStatusText(item, count){
+  if(count === 0) return '缺货';
+  if(getLevel(item, count) === 'warn') return '库存预警';
+  return '库存正常';
+}
+
+function init(){
+  const list = document.getElementById('list');
+  const select = document.getElementById('ch_sel');
+  list.innerHTML = '';
+  select.innerHTML = '';
+  ITEMS.forEach(function(item, index){
+    const option = document.createElement('option');
+    option.value = String(index);
+    option.textContent = item.code + ' - ' + item.name;
+    select.appendChild(option);
+
+    const card = document.createElement('article');
+    card.className = 'card';
+    card.id = 'card' + index;
+    card.innerHTML = [
+      '<div class="card-head">',
+        '<div>',
+          '<div class="code">CH-' + item.code + ' / 第' + item.row + '排 第' + item.col + '位</div>',
+          '<div class="name">' + item.name + '</div>',
+        '</div>',
+        '<div class="spec">' + item.badge + '</div>',
+      '</div>',
+      '<div class="values">',
+        '<div class="count-block">',
+          '<div class="label">当前件数</div>',
+          '<div class="count" id="count' + index + '">0<span>件</span></div>',
+        '</div>',
+        '<div class="weight-block">',
+          '<div class="label">当前重量</div>',
+          '<div class="weight" id="weight' + index + '">0 <span>g</span></div>',
+        '</div>',
+      '</div>',
+      '<div class="rule" id="rule' + index + '"></div>',
+      '<div class="card-foot">',
+        '<span class="pill" id="pill' + index + '">等待数据</span>',
+        '<span class="loc">第' + item.row + '排 第' + item.col + '位</span>',
+      '</div>'
+    ].join('');
+    list.appendChild(card);
+  });
+  select.addEventListener('change', syncControl);
+  syncControl();
+}
+
+function syncControl(){
+  const weightInput = document.getElementById('cal_weight');
+  const calBtn = document.getElementById('cal_btn');
+  if(weightInput.value === '' || Number(weightInput.value) <= 0){
+    weightInput.value = 500;
+  }
+  weightInput.disabled = false;
+  calBtn.disabled = false;
+  calBtn.style.opacity = '1';
+  setMessage('请选择目标通道，使用标准砝码完成校准。', '');
+}
+
+function render(){
+  let total = 0;
+  let ok = 0;
+  let warn = 0;
+  let empty = 0;
+
+  const newCounts = ITEMS.map(function(_, i){ return getCount(i); });
+  if(prevCounts !== null){
+    newCounts.forEach(function(newVal, i){
+      const diff = prevCounts[i] - newVal;
+      if(diff !== 0) addLocalLog(i, diff, newVal);
+    });
+  }
+  prevCounts = newCounts;
+  document.getElementById('temp').textContent = Number(state.T / 10).toFixed(1);
+  document.getElementById('humi').textContent = Number(state.H / 10).toFixed(1);
+
+  ITEMS.forEach(function(item, index){
+    const count = getCount(index);
+    const weight = getWeight(index);
+    const level = getLevel(item, count);
+    const card = document.getElementById('card' + index);
+    const pill = document.getElementById('pill' + index);
+    const rule = document.getElementById('rule' + index);
+    total += count;
+    if(level === 'ok') ok++;
+    else if(level === 'empty') empty++;
+    else warn++;
+
+    document.getElementById('count' + index).innerHTML = String(count) + '<span>件</span>';
+    document.getElementById('weight' + index).innerHTML = String(weight) + ' <span>g</span>';
+    card.className = 'card' + (level === 'warn' ? ' warn' : level === 'empty' ? ' empty' : '');
+    pill.textContent = getStatusText(item, count);
+    pill.className = 'pill' + (level === 'warn' ? ' warn' : level === 'empty' ? ' danger' : '');
+    rule.textContent = '实时库存状态自动更新。';
+  });
+
+  document.getElementById('stat-total').textContent = String(total);
+  document.getElementById('stat-ok').textContent = String(ok);
+  document.getElementById('stat-warn').textContent = String(warn);
+  document.getElementById('stat-empty').textContent = String(empty);
+  document.getElementById('lastupdate').textContent =
+    '最后更新 ' + new Date().toLocaleTimeString('zh-CN', {hour12:false});
+}
+
+function setStatus(online, text){
+  document.getElementById('dot').className = 'dot' + (online ? ' online' : '');
+  document.getElementById('status-text').textContent = text;
+}
+
+function showNotice(text){
+  const el = document.getElementById('notice');
+  el.textContent = text;
+  el.style.display = 'block';
+}
+
+function hideNotice(){
+  const el = document.getElementById('notice');
+  el.textContent = '';
+  el.style.display = 'none';
+}
+
+function setMessage(text, type){
+  const el = document.getElementById('message');
+  el.textContent = text;
+  el.className = 'message' + (type ? ' ' + type : '');
+}
+
+function publishPayload(payload, successText){
+  if(!client || !client.connected){
+    setMessage('MQTT 未连接，命令没有发出。', 'error');
+    return;
+  }
+  client.publish(TOPIC_CMD, JSON.stringify(payload));
+  setMessage(successText, 'ok');
+}
+
+function sendCommand(cmd){
+  publishPayload({cmd:cmd}, '已发送命令：' + cmd);
+}
+
+function sendSingleTare(){
+  const ch = Number(document.getElementById('ch_sel').value);
+  const item = ITEMS[ch];
+  publishPayload({cmd:'tare_ch', ch:ch}, '已发送单路去皮：' + item.code + ' ' + item.name);
+}
+
+function sendCalibrate(){
+  const ch = Number(document.getElementById('ch_sel').value);
+  const item = ITEMS[ch];
+  const weight = Number(document.getElementById('cal_weight').value);
+  if(!Number.isFinite(weight) || weight <= 0){
+    setMessage('请输入有效的校准砝码重量。', 'error');
+    return;
+  }
+  publishPayload(
+    {cmd:'calibrate_weight', ch:ch, weight:Math.round(weight)},
+    '已发送校准：' + item.code + ' ' + item.name + ' / ' + Math.round(weight) + 'g'
+  );
+}
+
+function addLocalLog(itemIndex, diff, nowCount){
+  const item = ITEMS[itemIndex];
+  const isTaken = diff > 0;
+  const qty = Math.abs(diff);
+  const prevCount = nowCount + diff;
+
+  const today = new Date().toDateString();
+  if(today !== todayDate){
+    todayDate = today;
+    todayTaken = 0;
+    todayRestock = 0;
+    activitySet.clear();
+  }
+  if(isTaken) todayTaken++; else todayRestock++;
+  activitySet.add(itemIndex);
+
+  const takenEl = document.getElementById('stat-taken');
+  const restockEl = document.getElementById('stat-restock');
+  if(takenEl) takenEl.textContent = String(todayTaken);
+  if(restockEl) restockEl.textContent = String(todayRestock);
+
+  /* 件数闪烁 */
+  const countEl = document.getElementById('count' + itemIndex);
+  if(countEl){
+    countEl.classList.remove('count-flash');
+    void countEl.offsetWidth;
+    countEl.classList.add('count-flash');
+  }
+
+  const entry = {
+    time: new Date().toLocaleString('zh-CN', {hour12:false}),
+    ch: item.code,
+    item: item.name,
+    action: isTaken ? '领用' : '补货',
+    qty: qty,
+    before: prevCount,
+    after: nowCount
+  };
+  logRecords.unshift(entry);
+  if(logRecords.length > 200) logRecords.length = 200;
+
+  const list = document.getElementById('loglist');
+  if(!list) return;
+  const emptyEl = list.querySelector('.log-empty');
+  if(emptyEl) list.removeChild(emptyEl);
+
+  const node = document.createElement('div');
+  node.className = 'log-entry';
+  node.innerHTML = [
+    '<div class="log-meta">',
+      '<span>CH-' + item.code + '&nbsp;' + item.name + '</span>',
+      '<span class="log-tag ' + (isTaken ? 'taken' : 'restock') + '">' + entry.action + '</span>',
+    '</div>',
+    '<div class="log-body">',
+      prevCount + ' <span class="log-arrow">→</span> ' + nowCount + ' 件',
+      '&emsp;(' + (isTaken ? '−' : '+') + qty + ')&emsp;',
+      entry.time,
+    '</div>'
+  ].join('');
+  list.prepend(node);
+  while(list.children.length > 200) list.removeChild(list.lastChild);
+}
+
+function downloadLog(){
+  if(logRecords.length === 0){
+    setMessage('暂无日志可下载。', 'warn');
+    return;
+  }
+  const ts = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+  const rows = ['﻿时间,通道,耗材,操作,数量,变化前,变化后'];
+  logRecords.forEach(function(r){
+    rows.push([r.time, r.ch||'', r.item, r.action, r.qty, r.before!==undefined?r.before:'', r.after].map(function(v){
+      return '"' + String(v).replace(/"/g,'""') + '"';
+    }).join(','));
+  });
+  const blob = new Blob([rows.join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'med_log_' + ts + '.csv'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function handleMqttUnavailable(){
+  setStatus(false, '脚本未加载');
+  showNotice('mqtt.min.js 未加载成功。若 Android WebView 无法访问 unpkg，请把 mqtt.min.js 放到当前目录后改成本地引用。');
+  setMessage('MQTT 脚本缺失，页面无法联网。', 'error');
 }
 
 function connect(){
-  setStatus(false,'连接中...');
-  client=mqtt.connect('wss://s3b8bf11.ala.cn-shenzhen.emqxsl.cn:8084/mqtt',{
-    clientId:'h5_'+Math.random().toString(16).slice(2,8),
-    username:'h5client',
-    password:'12345678',
-    clean:true,
-    reconnectPeriod:5000
-  });
-  client.on('connect',function(){
-    setStatus(true,'已连接');
+  if(client && (client.connected || client.reconnecting)) return;
+  if(window.__mqttScriptFailed || typeof mqtt === 'undefined'){
+    handleMqttUnavailable();
+    return;
+  }
+  hideNotice();
+  setStatus(false, '连接中');
+  try{
+    client = mqtt.connect(BROKER, {
+      clientId:'h5_' + Math.random().toString(16).slice(2,8),
+      username:'h5client',
+      password:'12345678',
+      clean:true,
+      reconnectPeriod:5000
+    });
+  }catch(err){
+    setStatus(false, '连接失败');
+    showNotice('MQTT 初始化失败，请检查服务器地址和 WebView 网络权限。');
+    setMessage('MQTT 初始化失败。', 'error');
+    console.error(err);
+    return;
+  }
+  client.on('connect', function(){
+    setStatus(true, '已连接');
+    hideNotice();
+    setMessage('MQTT 已连接，移动端开始同步库存。', 'ok');
     client.subscribe(TOPIC_DATA);
   });
-  client.on('reconnect',function(){setStatus(false,'重连中...');});
-  client.on('offline',function(){setStatus(false,'离线');});
-  client.on('error',function(e){setStatus(false,'错误');console.error(e);});
-  client.on('message',function(topic,payload){
+  client.on('reconnect', function(){
+    setStatus(false, '重连中');
+    setMessage('MQTT 正在重连。', 'warn');
+  });
+  client.on('offline', function(){
+    setStatus(false, '离线');
+    setMessage('MQTT 已离线，等待自动重连。', 'warn');
+  });
+  client.on('error', function(err){
+    setStatus(false, '错误');
+    showNotice('MQTT 连接异常，请检查手机网络、WebView 权限和服务器状态。');
+    setMessage('MQTT 连接异常。', 'error');
+    console.error(err);
+  });
+  client.on('message', function(topic, payload){
+    if(topic !== TOPIC_DATA) return;
     try{
-      const d=JSON.parse(payload.toString());
-      if(d.w) data.w=d.w;
-      if(d.n) data.n=d.n;
-      if(d.T!==undefined) data.T=d.T;
-      if(d.H!==undefined) data.H=d.H;
+      const data = JSON.parse(payload.toString());
+      if(Array.isArray(data.w)) state.w = data.w;
+      if(Array.isArray(data.n)) state.n = data.n;
+      if(data.T !== undefined) state.T = Number(data.T) || 0;
+      if(data.H !== undefined) state.H = Number(data.H) || 0;
       render();
-    }catch(e){console.error('parse err',e);}
+    }catch(err){
+      console.error('parse err', err);
+    }
   });
 }
 
-function sendCmd(cmd){
-  if(!client||!client.connected){alert('未连接，无法发送命令');return;}
-  client.publish(TOPIC_CMD,JSON.stringify({cmd:cmd}));
-}
-
-connect();
+window.addEventListener('online', connect);
+window.addEventListener('load', function(){
+  init();
+  render();
+  connect();
+});
 </script>
 </body>
 </html>

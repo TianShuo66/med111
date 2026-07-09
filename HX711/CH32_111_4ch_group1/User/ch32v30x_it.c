@@ -101,7 +101,7 @@ void TIM3_IRQHandler(void)
  * @fn      UART4_IRQHandler
  *
  * @brief   This function handles UART4 interrupt.
- *          接收来自 group2 从节点的推送帧
+ *          处理来自 CH32H417 主控的采集协议帧
  *
  * @return  none
  */
@@ -110,7 +110,7 @@ void UART4_IRQHandler(void)
   if(USART_GetITStatus(UART4, USART_IT_RXNE) != RESET)
   {
     uint8_t byte = USART_ReceiveData(UART4);
-    slave_net_uart_rx_isr_byte(byte);
+    med_net_uart_rx_isr_byte(byte);
   }
 }
 
@@ -118,7 +118,7 @@ void UART4_IRQHandler(void)
  * @fn      USART3_IRQHandler
  *
  * @brief   This function handles USART3 interrupt.
- *          处理来自 CH32H417 主控的采集协议帧
+ *          接收来自 group2 从节点的推送帧
  *
  * @return  none
  */
@@ -127,6 +127,6 @@ void USART3_IRQHandler(void)
   if(USART_GetITStatus(USART3, USART_IT_RXNE) != RESET)
   {
     uint8_t byte = USART_ReceiveData(USART3);
-    med_net_uart_rx_isr_byte(byte);
+    slave_net_uart_rx_isr_byte(byte);
   }
 }

@@ -37,8 +37,8 @@
 // ============================================================
 // 用户配置区 — 按需修改
 // ============================================================
-#define WIFI_SSID       "Tianshuo"
-#define WIFI_PASS       "chen060725"
+#define WIFI_SSID       "VIVOx5Play"
+#define WIFI_PASS       "66669999"
 
 #define MQTT_HOST       "s3b8bf11.ala.cn-shenzhen.emqxsl.cn"
 #define MQTT_PORT       8883
@@ -152,9 +152,18 @@ bool mqttReconnect() {
 }
 
 // ============================================================
-// 处理一行 JSON，发布到 MQTT
+// 处理一行数据，发布到 MQTT
 // ============================================================
 void handleLine(const char *line) {
+  // LOG: 前缀 → 发布到操作日志 topic
+  if (strncmp(line, "LOG:", 4) == 0) {
+    const char *payload = line + 4;
+    bool ok = mqttClient.publish("med/cabinet/log", payload, false);
+    Serial.printf("[LOG] %s | %s\n", ok ? "OK" : "FAIL", payload);
+    return;
+  }
+
+  // 普通 JSON 数据 → 发布到遥测 topic
   StaticJsonDocument<256> doc;
   DeserializationError err = deserializeJson(doc, line);
   if (err) {
@@ -162,8 +171,7 @@ void handleLine(const char *line) {
     return;
   }
 
-  // 直接转发原始 JSON 行（已验证合法）作为 payload
-  bool ok = mqttClient.publish(TOPIC_PUB, line, true);  // retained=true
+  bool ok = mqttClient.publish(TOPIC_PUB, line, true);
   if (ok) {
     Serial.printf("[PUB] OK | %s\n", line);
   } else {

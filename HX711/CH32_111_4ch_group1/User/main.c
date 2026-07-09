@@ -3,14 +3,15 @@
 #include "med_net_link.h"
 #include <string.h>
 
-#define FILTER_N                5U
-#define IIR_ALPHA               0.2f   /* 指数平滑系数：越小越平滑，响应越慢 */
+#define FILTER_N                7U
+#define IIR_ALPHA               0.15f  /* 指数平滑系数：越小越平滑，响应越慢 */
 #define NET_UART_BAUDRATE       115200U
 #define NET_RX_RING_SIZE        256U
 #define MAIN_LOOP_DELAY_MS      20U
 #define SAMPLE_REFRESH_MS       200U
-#define DEFAULT_PUSH_PERIOD_MS  1000U
+#define DEFAULT_PUSH_PERIOD_MS  300U
 #define TEXT_REPORT_PERIOD_MS   1000U
+#define OUTPUT_DEADBAND_G       2U     /* 小于该变化量时保持上一帧，抑制末端跳动 */
 
 #define SNAPSHOT_FLAG_TARED     0x01U
 #define ACQ_NODE_NAME           "CH32V307_AGG"
@@ -48,7 +49,7 @@ static int32_t s_last_weight[HX711_CH_NUM];
 static int32_t s_runtime_offset[HX711_CH_NUM];
 static float   s_runtime_scale[HX711_CH_NUM];  /* 0.0 = 使用默认，非零 = 运行时校准值 */
 static uint8_t s_runtime_tared = 0U;
-static uint8_t s_push_enabled = 0U;
+static uint8_t s_push_enabled = 1U;
 static uint16_t s_push_period_ms = DEFAULT_PUSH_PERIOD_MS;
 static uint16_t s_snapshot_seq = 0U;
 static uint32_t s_sample_elapsed_ms = 0U;
@@ -74,6 +75,10 @@ static uint8_t  s_remote_tared  = 0U;
 /* IIR 低通滤波器状态（本地 4 路） */
 static float   s_iir_raw[HX711_CH_NUM];
 static uint8_t s_iir_valid = 0U;
+
+/* 输出死区滤波状态（本地 4 路） */
+static int32_t s_weight_out[HX711_CH_NUM];
+static uint8_t s_weight_out_valid = 0U;
 
 /* ===================== 校准参数 =====================
  * A 通道用 100g 砝码实测标定，灵敏度 658 counts/g
@@ -202,21 +207,21 @@ static void net_uart_init(void)
     GPIO_InitTypeDef gpio_init = {0};
     USART_InitTypeDef usart_init = {0};
 
-    /* USART3 -> CH32H417 主控
-     * PB10: TX
-     * PB11: RX
+    /* UART4 -> CH32H417 主控
+     * PC10: TX
+     * PC11: RX
      */
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART3, ENABLE);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOC, ENABLE);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_UART4, ENABLE);
 
     gpio_init.GPIO_Pin = GPIO_Pin_10;
     gpio_init.GPIO_Speed = GPIO_Speed_50MHz;
     gpio_init.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOB, &gpio_init);
+    GPIO_Init(GPIOC, &gpio_init);
 
     gpio_init.GPIO_Pin = GPIO_Pin_11;
     gpio_init.GPIO_Mode = GPIO_Mode_IN_FLOATING;
-    GPIO_Init(GPIOB, &gpio_init);
+    GPIO_Init(GPIOC, &gpio_init);
 
     usart_init.USART_BaudRate = NET_UART_BAUDRATE;
     usart_init.USART_WordLength = USART_WordLength_8b;
@@ -224,11 +229,11 @@ static void net_uart_init(void)
     usart_init.USART_Parity = USART_Parity_No;
     usart_init.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
     usart_init.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;
-    USART_Init(USART3, &usart_init);
+    USART_Init(UART4, &usart_init);
 
-    USART_ITConfig(USART3, USART_IT_RXNE, ENABLE);
-    NVIC_EnableIRQ(USART3_IRQn);
-    USART_Cmd(USART3, ENABLE);
+    USART_ITConfig(UART4, USART_IT_RXNE, ENABLE);
+    NVIC_EnableIRQ(UART4_IRQn);
+    USART_Cmd(UART4, ENABLE);
 }
 
 static void net_parser_reset(void)
@@ -269,8 +274,8 @@ static void net_uart_send_bytes(const uint8_t *buf, uint16_t len)
 
     for(i = 0U; i < len; i++)
     {
-        USART_SendData(USART3, buf[i]);
-        while(USART_GetFlagStatus(USART3, USART_FLAG_TXE) == RESET)
+        USART_SendData(UART4, buf[i]);
+        while(USART_GetFlagStatus(UART4, USART_FLAG_TXE) == RESET)
         {
         }
     }
@@ -428,6 +433,7 @@ static void read_filtered_channels(uint32_t filt[HX711_CH_NUM], int32_t grams[HX
         uint32_t median;
         int32_t effective_offset;
         int32_t delta;
+        int32_t weight_int;
         float scale;
 
         median = median_avg(buf[ch], FILTER_N);
@@ -454,14 +460,35 @@ static void read_filtered_channels(uint32_t filt[HX711_CH_NUM], int32_t grams[HX
 
         if(scale > 0.001f)
         {
-            grams[ch] = (int32_t)(delta / scale);
+            weight_int = (int32_t)(delta / scale);
         }
         else
         {
-            grams[ch] = 0;
+            weight_int = 0;
         }
+
+        if(weight_int < 0)
+        {
+            weight_int = 0;
+        }
+
+        if(s_weight_out_valid == 0U)
+        {
+            s_weight_out[ch] = weight_int;
+        }
+        else
+        {
+            int32_t diff = weight_int - s_weight_out[ch];
+            if(diff < 0) diff = -diff;
+            if(diff > (int32_t)OUTPUT_DEADBAND_G)
+            {
+                s_weight_out[ch] = weight_int;
+            }
+        }
+        grams[ch] = s_weight_out[ch];
     }
     s_iir_valid = 1U;
+    s_weight_out_valid = 1U;
 }
 
 static void apply_runtime_tare(const uint32_t raw[HX711_CH_NUM])
@@ -481,25 +508,25 @@ static void clear_runtime_tare(void)
     s_runtime_tared = 0U;
 }
 
-/* ===== 从节点 (group2) 通信 — UART4 PC10/PC11 ===== */
+/* ===== 从节点 (group2) 通信 — USART3 PB10/PB11 ===== */
 
 static void slave_uart_init(void)
 {
     GPIO_InitTypeDef gpio_init = {0};
     USART_InitTypeDef usart_init = {0};
 
-    /* UART4 TX=PC10, RX=PC11 -> group2 USART3 RX=PB11, TX=PB10 */
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOC, ENABLE);
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_UART4, ENABLE);
+    /* USART3 TX=PB10, RX=PB11 -> group2 */
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART3, ENABLE);
 
     gpio_init.GPIO_Pin = GPIO_Pin_10;
     gpio_init.GPIO_Speed = GPIO_Speed_50MHz;
     gpio_init.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOC, &gpio_init);
+    GPIO_Init(GPIOB, &gpio_init);
 
     gpio_init.GPIO_Pin = GPIO_Pin_11;
     gpio_init.GPIO_Mode = GPIO_Mode_IN_FLOATING;
-    GPIO_Init(GPIOC, &gpio_init);
+    GPIO_Init(GPIOB, &gpio_init);
 
     usart_init.USART_BaudRate = NET_UART_BAUDRATE;
     usart_init.USART_WordLength = USART_WordLength_8b;
@@ -507,11 +534,11 @@ static void slave_uart_init(void)
     usart_init.USART_Parity = USART_Parity_No;
     usart_init.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
     usart_init.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;
-    USART_Init(UART4, &usart_init);
+    USART_Init(USART3, &usart_init);
 
-    USART_ITConfig(UART4, USART_IT_RXNE, ENABLE);
-    NVIC_EnableIRQ(UART4_IRQn);
-    USART_Cmd(UART4, ENABLE);
+    USART_ITConfig(USART3, USART_IT_RXNE, ENABLE);
+    NVIC_EnableIRQ(USART3_IRQn);
+    USART_Cmd(USART3, ENABLE);
 }
 
 static void slave_parser_reset(void)
@@ -542,8 +569,8 @@ static void slave_send_frame(uint8_t type, const uint8_t *payload, uint8_t len)
 
     for(i = 0U; i < (uint16_t)(5U + len); i++)
     {
-        USART_SendData(UART4, frame[i]);
-        while(USART_GetFlagStatus(UART4, USART_FLAG_TXE) == RESET) {}
+        USART_SendData(USART3, frame[i]);
+        while(USART_GetFlagStatus(USART3, USART_FLAG_TXE) == RESET) {}
     }
 }
 
@@ -772,12 +799,14 @@ static void net_handle_frame(uint8_t type, const uint8_t *payload, uint8_t len)
                     int32_t  tmp_w[HX711_CH_NUM];
                     read_filtered_channels(tmp_raw, tmp_w);
                     s_runtime_offset[ch] = (int32_t)tmp_raw[ch] - (int32_t)CH_OFFSET[ch];
+                    s_runtime_tared = 1U;
                     net_send_ack(type);
                 }
                 else if(ch < HX711_CH_NUM + SLAVE_CH_NUM)
                 {
-                    /* 远端通道：转发全通道去皮给 group2 */
-                    slave_send_frame(MED_NET_MSG_TARE, 0, 0U);
+                    /* 远端通道：转发到 group2 的对应本地通道 */
+                    uint8_t slave_payload[1] = {(uint8_t)(ch - HX711_CH_NUM)};
+                    slave_send_frame(0x15U, slave_payload, 1U);
                     net_send_ack(type);
                 }
             }
@@ -805,6 +834,16 @@ static void net_handle_frame(uint8_t type, const uint8_t *payload, uint8_t len)
                     {
                         net_send_error(type, MED_NET_ERR_BAD_PAYLOAD);
                     }
+                }
+                else if(ch < HX711_CH_NUM + SLAVE_CH_NUM && known_g > 0U)
+                {
+                    uint8_t slave_payload[3] = {
+                        (uint8_t)(ch - HX711_CH_NUM),
+                        (uint8_t)(known_g & 0xFFU),
+                        (uint8_t)((known_g >> 8) & 0xFFU)
+                    };
+                    slave_send_frame(0x16U, slave_payload, 3U);
+                    net_send_ack(type);
                 }
             }
             break;
@@ -907,8 +946,8 @@ int main(void)
     printf(" MED111 CH32 4ch aggregator\r\n");
     printf(" Debug UART : USART1\r\n");
     printf(" Serial Tool: PA9(TX) -> USB-TTL RX\r\n");
-    printf(" Host MCU   : USART3 PB10/PB11 -> main controller\r\n");
-    printf(" Slave node : UART4  PC10/PC11 -> group2 USART3\r\n");
+    printf(" Host MCU   : UART4  PC10/PC11 -> main controller\r\n");
+    printf(" Slave node : USART3 PB10/PB11 -> group2\r\n");
     printf(" Node Name  : %s\r\n", ACQ_NODE_NAME);
     printf(" HX711 A    : SCK=PA1 DOUT=PA2\r\n");
     printf(" HX711 B    : SCK=PA3 DOUT=PA4\r\n");
@@ -918,6 +957,7 @@ int main(void)
     printf("SystemClk: %d Hz\r\n", SystemCoreClock);
 
     memset(s_last_raw, 0, sizeof(s_last_raw));
+    memset(s_weight_out, 0, sizeof(s_weight_out));
     memset(s_last_weight, 0, sizeof(s_last_weight));
     memset(s_runtime_offset, 0, sizeof(s_runtime_offset));
     memset(s_runtime_scale, 0, sizeof(s_runtime_scale));

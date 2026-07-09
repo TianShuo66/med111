@@ -3,14 +3,15 @@
 #include "med_net_link.h"
 #include <string.h>
 
-#define FILTER_N                5U
-#define IIR_ALPHA               0.2f   /* 指数平滑系数：越小越平滑，响应越慢 */
+#define FILTER_N                7U
+#define IIR_ALPHA               0.15f  /* 指数平滑系数：越小越平滑，响应越慢 */
 #define NET_UART_BAUDRATE       115200U
 #define NET_RX_RING_SIZE        256U
 #define MAIN_LOOP_DELAY_MS      20U
 #define SAMPLE_REFRESH_MS       200U
-#define DEFAULT_PUSH_PERIOD_MS  1000U
+#define DEFAULT_PUSH_PERIOD_MS  300U
 #define TEXT_REPORT_PERIOD_MS   1000U
+#define OUTPUT_DEADBAND_G       2U     /* 小于该变化量时保持上一帧，抑制末端跳动 */
 
 #define SNAPSHOT_FLAG_TARED     0x01U
 #define ACQ_NODE_NAME           "CH32V307_NODE2"
@@ -382,6 +383,7 @@ static void read_filtered_channels(uint32_t filt[HX711_CH_NUM], int32_t grams[HX
         uint32_t median;
         int32_t effective_offset;
         int32_t delta;
+        int32_t weight_int;
         float scale;
 
         median = median_avg(buf[ch], FILTER_N);
@@ -406,14 +408,35 @@ static void read_filtered_channels(uint32_t filt[HX711_CH_NUM], int32_t grams[HX
 
         if(scale > 0.001f)
         {
-            grams[ch] = (int32_t)(delta / scale);
+            weight_int = (int32_t)(delta / scale);
         }
         else
         {
-            grams[ch] = 0;
+            weight_int = 0;
         }
+
+        if(weight_int < 0)
+        {
+            weight_int = 0;
+        }
+
+        if(s_weight_out_valid == 0U)
+        {
+            s_weight_out[ch] = weight_int;
+        }
+        else
+        {
+            int32_t diff = weight_int - s_weight_out[ch];
+            if(diff < 0) diff = -diff;
+            if(diff > (int32_t)OUTPUT_DEADBAND_G)
+            {
+                s_weight_out[ch] = weight_int;
+            }
+        }
+        grams[ch] = s_weight_out[ch];
     }
     s_iir_valid = 1U;
+    s_weight_out_valid = 1U;
 }
 
 static void apply_runtime_tare(const uint32_t raw[HX711_CH_NUM])
@@ -534,6 +557,7 @@ static void net_handle_frame(uint8_t type, const uint8_t *payload, uint8_t len)
                     int32_t  tmp_w[HX711_CH_NUM];
                     read_filtered_channels(tmp_raw, tmp_w);
                     s_runtime_offset[ch] = (int32_t)tmp_raw[ch] - (int32_t)CH_OFFSET[ch];
+                    s_runtime_tared = 1U;
                     net_send_ack(type);
                 }
             }
@@ -672,6 +696,7 @@ int main(void)
     printf("SystemClk: %d Hz\r\n", SystemCoreClock);
 
     memset(s_last_raw, 0, sizeof(s_last_raw));
+    memset(s_weight_out, 0, sizeof(s_weight_out));
     memset(s_last_weight, 0, sizeof(s_last_weight));
     memset(s_runtime_offset, 0, sizeof(s_runtime_offset));
     memset(s_runtime_scale, 0, sizeof(s_runtime_scale));
